@@ -25,18 +25,3 @@ def load_user_image():
     #to know image is ready
     print(f"✅ Image loaded: {image_path} | Shape: {img.shape}")
     return img
-
-image = load_user_image()
-print("load_user_image() finished")
-
-
-# if there is image
-if image is not None:
-    print("Displaying the image now...")
-    #using cv2 to display the image in a window
-    cv2.imshow("User Image", image)
-    #closing the window if any key pressed
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
-else:
-    print("No image to display, exiting.")

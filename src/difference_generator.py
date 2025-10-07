@@ -1,6 +1,8 @@
 import cv2
 import numpy as np
 import random
+from sklearn.cluster import KMeans
+
 
 def color_tweak_patch(img, x, y, w, h):
     patch = img[y:y+h, x:x+w]
@@ -55,37 +57,35 @@ def geometric_transform(img, x, y, w, h):
 
     return img_modified, (x, y, w, h), (new_x, new_y, w, h)
 
-def generate_differences(img, num_changes=4):
-    img_modified = img.copy()
+def generate_differences(img, n_clusters=5, shift_hue=15, shift_sat=40):
+    """
+    Generates differences by applying color shifts on random color clusters.
+    """
+    img_hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     h, w = img.shape[:2]
+    img_reshaped = img_hsv.reshape((-1, 3))
+
+    # KMeans clustering on HSV pixels
+    kmeans = KMeans(n_clusters=n_clusters, random_state=42)
+    labels = kmeans.fit_predict(img_reshaped)
+
+    labels_img = labels.reshape((h, w))
+
+    img_mod = img_hsv.copy()
     diff_mask = np.zeros((h, w), dtype=np.uint8)
-    texture = create_dotted_texture()
 
-    for _ in range(num_changes):
-        pw = random.randint(40, 100)
-        ph = random.randint(40, 100)
-        x = random.randint(0, w - pw - 1)
-        y = random.randint(0, h - ph - 1)
+    # Pick random cluster(s) to modify
+    clusters_to_modify = random.sample(range(n_clusters), 2)  # modify 2 clusters
 
-        change_type = random.choice(['color', 'object', 'texture', 'geo'])
+    for cluster_id in clusters_to_modify:
+        mask = (labels_img == cluster_id)
+        # Hue shift with wrap-around 0-179
+        img_mod[..., 0][mask] = (img_mod[..., 0][mask].astype(int) + random.randint(-shift_hue, shift_hue)) % 180
+        # Saturation shift and clamp 0-255
+        img_mod[..., 1][mask] = np.clip(img_mod[..., 1][mask].astype(int) + random.randint(-shift_sat, shift_sat), 0, 255)
 
-        if change_type == 'color':
-            color_tweak_patch(img_modified, x, y, pw, ph)
-            diff_mask[y:y+ph, x:x+pw] = 255
+        diff_mask[mask] = 255
 
-        elif change_type == 'object':
-            object_modification(img_modified, x, y, pw, ph)
-            diff_mask[y:y+ph, x:x+pw] = 255
+    img_mod_bgr = cv2.cvtColor(img_mod, cv2.COLOR_HSV2BGR)
 
-        elif change_type == 'texture':
-            overlay_texture(img_modified, x, y, pw, ph, texture)
-            diff_mask[y:y+ph, x:x+pw] = 255
-
-        elif change_type == 'geo':
-            img_modified, old_rect, new_rect = geometric_transform(img_modified, x, y, pw, ph)
-            ox, oy, ow, oh = old_rect
-            nx, ny, nw, nh = new_rect
-            diff_mask[oy:oy+oh, ox:ox+ow] = 255
-            diff_mask[ny:ny+nh, nx:nx+nw] = 255
-
-    return img_modified, diff_mask
+    return img_mod_bgr, diff_mask
